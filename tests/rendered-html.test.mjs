@@ -12,6 +12,10 @@ test("the production bundle contains the EvalForge release audit", async () => {
 
   assert.match(html, /EvalForge/);
   assert.match(html, /Know when your AI gets worse/);
-  assert.match(html, /Release decision/);
+  assert.match(html, /Candidate AI release decision/);
+  assert.match(html, /Demonstration data/);
+  assert.match(html, /Candidate findings/);
+  assert.match(html, /not EvalForge bugs/);
+  assert.doesNotMatch(html, /3 regressions and 2 security failures/);
   assert.doesNotMatch(html, /Your site is taking shape/);
 });

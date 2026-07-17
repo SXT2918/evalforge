@@ -13,9 +13,19 @@ export async function GET(request: Request) {
   try {
     await ensureEvalForgeDatabase();
     const recentRuns = await listRecentRuns();
-    return Response.json(buildDashboardData(variant, recentRuns));
+    return Response.json(
+      buildDashboardData(variant, recentRuns, {
+        connected: true,
+        lastRunSaved: null,
+      }),
+    );
   } catch (error) {
     console.error("EvalForge dashboard storage fallback", error);
-    return Response.json(buildDashboardData(variant, []));
+    return Response.json(
+      buildDashboardData(variant, [], {
+        connected: false,
+        lastRunSaved: null,
+      }),
+    );
   }
 }

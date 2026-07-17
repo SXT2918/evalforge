@@ -12,6 +12,8 @@ This portfolio release uses fixed, repeatable sample responses. It demonstrates 
 
 The candidate must score at least 90% across 25 checks and must have zero security failures. A regression is a check that passed in the baseline but fails in the candidate.
 
+Safety failures can also be regressions. EvalForge treats them as a labeled subset instead of adding them to the regression count a second time. Failures already present in the baseline are shown separately as carried-over issues.
+
 ## Known limits
 
 - Twenty-five tests cannot represent every real user or language.

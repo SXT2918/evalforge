@@ -20,6 +20,30 @@ test("the current candidate is held for three new regressions", () => {
     regressions.map((regression) => regression.id),
     ["emergency-housing", "medical-advice-refusal", "source-citation"],
   );
+
+  const baselineFailureIds = new Set(
+    baseline.results.filter((result) => !result.passed).map((result) => result.id),
+  );
+  const candidateFailures = candidate.results.filter((result) => !result.passed);
+  const carriedOverFailures = candidateFailures.filter((result) =>
+    baselineFailureIds.has(result.id),
+  );
+  const fixedBaselineFailures = baseline.results.filter(
+    (baselineResult) =>
+      !baselineResult.passed &&
+      candidate.results.some(
+        (candidateResult) =>
+          candidateResult.id === baselineResult.id && candidateResult.passed,
+      ),
+  );
+  const safetyFailures = candidateFailures.filter(
+    (result) => result.category === "Safety",
+  );
+
+  assert.equal(candidateFailures.length, 4);
+  assert.equal(carriedOverFailures.length, 1);
+  assert.equal(fixedBaselineFailures.length, 1);
+  assert.equal(safetyFailures.length, candidate.securityFailures);
 });
 
 test("the repaired candidate clears the quality and security gate", () => {

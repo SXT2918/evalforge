@@ -45,4 +45,8 @@ export type DashboardData = {
   candidate: EvaluationRun;
   regressions: Regression[];
   recentRuns: RunSummary[];
+  storage: {
+    connected: boolean;
+    lastRunSaved: boolean | null;
+  };
 };

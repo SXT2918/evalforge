@@ -8,6 +8,10 @@ import type {
 export function buildDashboardData(
   variant: EvaluationVariant = "candidate",
   storedRuns: RunSummary[] = [],
+  storage: DashboardData["storage"] = {
+    connected: false,
+    lastRunSaved: null,
+  },
 ): DashboardData {
   const baseline = evaluateVariant("baseline");
   const candidate = evaluateVariant(variant);
@@ -39,5 +43,6 @@ export function buildDashboardData(
     candidate,
     regressions: findRegressions(baseline, candidate),
     recentRuns: storedRuns.length > 0 ? storedRuns : fallbackRuns,
+    storage,
   };
 }
