@@ -679,7 +679,9 @@ export function EvalForgeDashboard({ initialData }: Props) {
                           day: "numeric",
                           hour: "numeric",
                           minute: "2-digit",
+                          timeZone: "UTC",
                         }).format(new Date(run.createdAt))}
+                        {" UTC"}
                       </small>
                     </span>
                     <b>{run.score}%</b>
