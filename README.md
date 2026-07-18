@@ -23,6 +23,20 @@ The live key is used only for the active comparison. EvalForge does not write it
 
 The automatic live checks are intentionally small and understandable. They help identify answers for human review; they are not a complete model-safety certification.
 
+## Dashboard preview
+
+### Live model comparison
+
+Users connect their own OpenAI account, choose a baseline and candidate model, and run the same bounded checks against both.
+
+![EvalForge live model comparison dashboard](assets/screenshots/evalforge-live-comparison.png)
+
+### Release score and regression evidence
+
+The repeatable sample audit explains the score change, reconciles every failure, and separates new regressions from existing issues.
+
+![EvalForge release score and regression evidence](assets/screenshots/evalforge-sample-audit.png)
+
 ## Use the live comparison
 
 1. Create a dedicated standard API key in an OpenAI project with a low spending limit.
