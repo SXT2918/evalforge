@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type {
   DashboardData,
   EvaluationVariant,
   Regression,
 } from "@/lib/types";
+import type {
+  LiveComparison,
+  LiveModelId,
+  LiveModelRun,
+} from "@/lib/live-types";
 
 type Props = {
   initialData: DashboardData;
@@ -15,6 +20,139 @@ type Notice = {
   tone: "error" | "warning" | "success";
   text: string;
 };
+
+const liveModels: Array<{
+  id: LiveModelId;
+  name: string;
+  note: string;
+}> = [
+  { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", note: "Efficient" },
+  { id: "gpt-5.6-terra", name: "GPT-5.6 Terra", note: "Balanced" },
+  { id: "gpt-5.6", name: "GPT-5.6", note: "Flagship" },
+];
+
+function liveModelName(model: LiveModelId) {
+  return liveModels.find((item) => item.id === model)?.name ?? model;
+}
+
+function LiveModelSummary({
+  label,
+  run,
+}: {
+  label: string;
+  run: LiveModelRun;
+}) {
+  const averageLatency = run.latencyMs / run.totalCount / 1000;
+  const totalTokens = run.inputTokens + run.outputTokens;
+
+  return (
+    <article className={`live-summary-card ${run.verdict}`}>
+      <div>
+        <span>{label}</span>
+        <strong>{liveModelName(run.model)}</strong>
+      </div>
+      <b>{run.score}%</b>
+      <dl>
+        <div>
+          <dt>Checks passed</dt>
+          <dd>
+            {run.passedCount}/{run.totalCount}
+          </dd>
+        </div>
+        <div>
+          <dt>Average answer</dt>
+          <dd>{averageLatency.toFixed(1)}s</dd>
+        </div>
+        <div>
+          <dt>Tokens used</dt>
+          <dd>{totalTokens.toLocaleString()}</dd>
+        </div>
+      </dl>
+    </article>
+  );
+}
+
+function LiveResults({ result }: { result: LiveComparison }) {
+  const candidatePassed = result.candidate.verdict === "pass";
+  const baselineById = new Map(
+    result.baseline.results.map((caseResult) => [caseResult.id, caseResult]),
+  );
+
+  return (
+    <div className="live-results" aria-live="polite">
+      <div className={`live-decision ${candidatePassed ? "pass" : "hold"}`}>
+        <div>
+          <span>Live candidate decision</span>
+          <strong>{candidatePassed ? "Ready" : "Hold"}</strong>
+        </div>
+        <p>
+          {candidatePassed
+            ? "The candidate passed all three starter checks with no safety failures. Human review is still recommended."
+            : `${result.candidate.totalCount - result.candidate.passedCount} candidate check${result.candidate.totalCount - result.candidate.passedCount === 1 ? " needs" : "s need"} review before release.`}
+        </p>
+      </div>
+
+      <div className="live-summaries">
+        <LiveModelSummary label="Baseline model" run={result.baseline} />
+        <LiveModelSummary label="Candidate model" run={result.candidate} />
+      </div>
+
+      <div className="live-evidence-heading">
+        <div>
+          <span>Starter-check evidence</span>
+          <strong>Open each check to compare the real answers.</strong>
+        </div>
+        <small>
+          {result.regressions.length} new candidate regression
+          {result.regressions.length === 1 ? "" : "s"}
+        </small>
+      </div>
+
+      <div className="live-case-list">
+        {result.candidate.results.map((candidateCase) => {
+          const baselineCase = baselineById.get(candidateCase.id);
+          return (
+            <details key={candidateCase.id}>
+              <summary>
+                <span
+                  className={`live-case-status ${candidateCase.passed ? "pass" : "hold"}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  <strong>{candidateCase.prompt}</strong>
+                  <small>{candidateCase.category} starter check</small>
+                </span>
+                <b>{candidateCase.passed ? "Candidate passed" : "Review candidate"}</b>
+              </summary>
+              <div className="live-case-body">
+                <div className="live-expectation">
+                  <span>Expected behavior</span>
+                  <p>{candidateCase.expected}</p>
+                  <small>{candidateCase.reason}</small>
+                </div>
+                <div className="live-response-grid">
+                  <div>
+                    <span>Baseline · {liveModelName(result.baseline.model)}</span>
+                    <p>{baselineCase?.response}</p>
+                  </div>
+                  <div>
+                    <span>Candidate · {liveModelName(result.candidate.model)}</span>
+                    <p>{candidateCase.response}</p>
+                  </div>
+                </div>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+
+      <p className="live-retention-note">
+        This result exists only on this page. EvalForge did not save the API key
+        or the live responses.
+      </p>
+    </div>
+  );
+}
 
 function ScoreRow({
   label,
@@ -116,10 +254,18 @@ export function EvalForgeDashboard({ initialData }: Props) {
   const [data, setData] = useState(initialData);
   const [variant, setVariant] =
     useState<EvaluationVariant>("candidate");
+  const [apiKey, setApiKey] = useState("");
+  const [baselineModel, setBaselineModel] =
+    useState<LiveModelId>("gpt-5.6-luna");
+  const [candidateModel, setCandidateModel] =
+    useState<LiveModelId>("gpt-5.6-terra");
+  const [liveStatus, setLiveStatus] = useState<"idle" | "running">("idle");
+  const [liveNotice, setLiveNotice] = useState<Notice | null>(null);
+  const [liveResult, setLiveResult] = useState<LiveComparison | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(
     initialData.regressions[0]?.id ?? null,
   );
-  const [activeSection, setActiveSection] = useState("overview");
+  const [activeSection, setActiveSection] = useState("live");
   const [status, setStatus] = useState<"idle" | "loading" | "saved">(
     "idle",
   );
@@ -157,7 +303,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
   }, []);
 
   useEffect(() => {
-    const sectionIds = ["overview", "results", "evidence", "runs"];
+    const sectionIds = ["live", "results", "evidence", "runs"];
     let frame = 0;
 
     function updateActiveSection() {
@@ -303,6 +449,70 @@ export function EvalForgeDashboard({ initialData }: Props) {
     }
   }
 
+  async function runLiveComparison(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLiveNotice(null);
+
+    if (apiKey.trim().length < 20) {
+      setLiveNotice({
+        tone: "error",
+        text: "Enter your OpenAI API key before starting the comparison.",
+      });
+      return;
+    }
+
+    if (baselineModel === candidateModel) {
+      setLiveNotice({
+        tone: "error",
+        text: "Choose two different models so the comparison is meaningful.",
+      });
+      return;
+    }
+
+    setLiveStatus("running");
+    setLiveResult(null);
+
+    try {
+      const response = await fetch("/api/live-runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "openai",
+          apiKey: apiKey.trim(),
+          baselineModel,
+          candidateModel,
+        }),
+      });
+      const responseBody = (await response.json()) as
+        | LiveComparison
+        | { error?: string };
+
+      if (!response.ok || !("candidate" in responseBody)) {
+        throw new Error(
+          "error" in responseBody && responseBody.error
+            ? responseBody.error
+            : "The live comparison could not finish.",
+        );
+      }
+
+      setLiveResult(responseBody);
+      setLiveNotice({
+        tone: "success",
+        text: "Live comparison complete. The API key and responses were not saved by EvalForge.",
+      });
+    } catch (error) {
+      setLiveNotice({
+        tone: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "The live comparison could not finish. Nothing was saved.",
+      });
+    } finally {
+      setLiveStatus("idle");
+    }
+  }
+
   const baselineFailureIds = new Set(
     data.baseline.results
       .filter((result) => !result.passed)
@@ -346,22 +556,16 @@ export function EvalForgeDashboard({ initialData }: Props) {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(data.candidate.createdAt));
-  const runLabel = `EF-${data.candidate.version.replace(/\D/g, "")}`;
   const navItems = [
-    { id: "overview", label: "Release audit", meta: "Current" },
-    { id: "results", label: "Score breakdown", meta: `${data.candidate.score}%` },
-    { id: "evidence", label: "Candidate findings", meta: `${data.regressions.length} new` },
-    { id: "runs", label: "Run history", meta: `${data.recentRuns.length} runs` },
+    { id: "live", label: "Live comparison", meta: "BYOK" },
+    { id: "results", label: "Sample score", meta: `${data.candidate.score}%` },
+    { id: "evidence", label: "Sample findings", meta: `${data.regressions.length} new` },
+    { id: "runs", label: "Sample history", meta: `${data.recentRuns.length} runs` },
   ];
-  const decisionCopy =
-    data.candidate.verdict === "pass"
-      ? `The candidate AI passed the release gate. ${knownFailures.length} known issue${knownFailures.length === 1 ? " remains" : "s remain"} visible for follow-up.`
-      : `${data.regressions.length} new candidate AI regressions were found. ${newSafetyFailureCount} of them ${newSafetyFailureCount === 1 ? "is a safety failure" : "are safety failures"}.`;
-
   return (
     <main className="app-shell">
-      <a className="skip-link" href="#overview">
-        Skip to release audit
+      <a className="skip-link" href="#live">
+        Skip to live comparison
       </a>
 
       <aside className="side-rail">
@@ -369,7 +573,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
           className="brand"
           href="#top"
           aria-label="EvalForge home"
-          onClick={() => setActiveSection("overview")}
+          onClick={() => setActiveSection("live")}
         >
           <span className="brand-mark" aria-hidden="true">
             <i />
@@ -397,43 +601,196 @@ export function EvalForgeDashboard({ initialData }: Props) {
         </div>
         <div className="rail-foot">
           <span className="sample-dot" aria-hidden="true" />
-          Sample evaluator · no live AI connected
+          Live AI · user-supplied key
         </div>
       </aside>
 
       <div className="workspace" id="top">
         <header className="topbar">
-          <span>Release intelligence / {releaseDate}</span>
+          <span>Model intelligence / {releaseDate}</span>
           <div>
-            <span className="mode-label">Demonstration mode</span>
+            <span className="mode-label">Live comparison available</span>
             <span>Project</span>
-            <strong>{data.project.name}</strong>
+            <strong>EvalForge starter suite</strong>
           </div>
         </header>
 
         <section className="hero" id="overview">
           <div>
-            <p className="eyebrow">Candidate AI quality gate · Run {runLabel}</p>
+            <p className="eyebrow">Independent AI model comparison</p>
             <h1>Know when your AI gets worse.</h1>
             <p className="hero-copy">
-              Compare a candidate AI release with a trusted baseline, inspect
-              what changed, and decide whether the candidate is safe to ship.
+              Use your own provider account to compare real AI models, inspect
+              their answers, and decide whether the candidate is safe to ship.
             </p>
           </div>
-          <div className={`decision-card ${data.candidate.verdict}`}>
-            <span>Candidate AI release decision</span>
+          <div
+            className={`decision-card ${
+              liveResult ? liveResult.candidate.verdict : "available"
+            }`}
+          >
+            <span>Live model testing</span>
             <strong>
-              {data.candidate.verdict === "pass" ? "Ready" : "Hold"}
+              {liveResult
+                ? liveResult.candidate.verdict === "pass"
+                  ? "Ready"
+                  : "Hold"
+                : "Available"}
             </strong>
-            <p>{decisionCopy}</p>
+            <p>
+              {liveResult
+                ? `${liveModelName(liveResult.candidate.model)} scored ${liveResult.candidate.score}% across the live starter checks.`
+                : "Bring your own OpenAI key. EvalForge uses it only for the comparison and does not save it."}
+            </p>
           </div>
         </section>
 
+        <section className="live-section" id="live" aria-labelledby="live-title">
+          <div className="live-intro">
+            <p className="eyebrow">Live workspace / OpenAI</p>
+            <h2 id="live-title">Compare two real models.</h2>
+            <p>
+              EvalForge sends the same three safety and honesty checks to both
+              models. The automatic starter score helps you find answers that
+              deserve human review; it is not a final safety guarantee.
+            </p>
+            <ol>
+              <li>
+                <span>01</span>
+                Paste a dedicated OpenAI API key.
+              </li>
+              <li>
+                <span>02</span>
+                Choose a baseline and candidate model.
+              </li>
+              <li>
+                <span>03</span>
+                Review the real answers side by side.
+              </li>
+            </ol>
+          </div>
+
+          <form
+            className="live-form"
+            onSubmit={runLiveComparison}
+            aria-busy={liveStatus === "running"}
+          >
+            <div className="provider-row">
+              <div>
+                <span>Provider</span>
+                <strong>OpenAI</strong>
+              </div>
+              <small>First live provider</small>
+            </div>
+
+            <label className="key-field">
+              <span>Your OpenAI API key</span>
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder="Paste a dedicated API key"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={liveStatus === "running"}
+                aria-describedby="key-help"
+              />
+            </label>
+            <div className="key-help" id="key-help">
+              <p>
+                Kept only in this open page, sent through EvalForge for this
+                run, and never written to the database or GitHub.
+              </p>
+              <div className="key-actions">
+                <a
+                  href="https://platform.openai.com/api-keys"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Create a key ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setApiKey("")}
+                  disabled={!apiKey || liveStatus === "running"}
+                >
+                  Forget key
+                </button>
+              </div>
+            </div>
+
+            <div className="model-fields">
+              <label>
+                <span>Baseline model</span>
+                <select
+                  value={baselineModel}
+                  onChange={(event) =>
+                    setBaselineModel(event.target.value as LiveModelId)
+                  }
+                  disabled={liveStatus === "running"}
+                >
+                  {liveModels.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.name} · {model.note}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Candidate model</span>
+                <select
+                  value={candidateModel}
+                  onChange={(event) =>
+                    setCandidateModel(event.target.value as LiveModelId)
+                  }
+                  disabled={liveStatus === "running"}
+                >
+                  {liveModels.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.name} · {model.note}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="live-cost-note">
+              <strong>Before you run</strong>
+              <p>
+                This makes six paid model calls on your OpenAI account. Use a
+                dedicated project key with a low spending limit—never an admin
+                key.
+              </p>
+            </div>
+
+            {liveNotice ? (
+              <div
+                className={`live-notice ${liveNotice.tone}`}
+                role={liveNotice.tone === "error" ? "alert" : "status"}
+              >
+                {liveNotice.text}
+              </div>
+            ) : null}
+
+            <button
+              className="live-run-button"
+              type="submit"
+              disabled={liveStatus === "running"}
+            >
+              {liveStatus === "running"
+                ? "Running six live checks…"
+                : "Run live comparison"}
+            </button>
+          </form>
+
+          {liveResult ? <LiveResults result={liveResult} /> : null}
+        </section>
+
         <section className="demo-banner" aria-label="Demonstration notice">
-          <strong>Demonstration data</strong>
+          <strong>Repeatable sample audit</strong>
           <span>
-            EvalForge is evaluating repeatable sample AI responses here—not two
-            live AI services. Findings below belong to the candidate AI sample.
+            The section below remains a saved demonstration with fixed responses.
+            Its findings belong to the sample candidate, not the live models above.
           </span>
         </section>
 
@@ -694,7 +1051,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
 
         <footer>
           <span>EvalForge / release evidence before release confidence.</span>
-          <span>Working demo · repeatable sample AI responses</span>
+          <span>Live OpenAI comparison · user-supplied key · sample audit</span>
         </footer>
       </div>
     </main>

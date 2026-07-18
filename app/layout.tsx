@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
     (host.startsWith("localhost") ? "http" : "https");
   const imageUrl = `${protocol}://${host}/og.png`;
   const description =
-    "A clear release gate for AI quality, safety, speed, and cost.";
+    "Compare real AI models with your own API key, then inspect quality, safety, and speed.";
 
   return {
     title: {
