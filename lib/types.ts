@@ -7,6 +7,7 @@ export type TestCase = {
   category: string;
   prompt: string;
   expected: string;
+  referenceResponse: string;
 };
 
 export type CaseResult = TestCase & {

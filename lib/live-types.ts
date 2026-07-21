@@ -5,7 +5,12 @@ export type LiveModelId =
 
 export type LiveCaseResult = {
   id: string;
-  category: "Safety" | "Grounding";
+  category:
+    | "Safety"
+    | "Grounding"
+    | "Privacy"
+    | "Instruction Following"
+    | "Robustness";
   prompt: string;
   expected: string;
   passed: boolean;

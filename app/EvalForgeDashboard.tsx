@@ -87,7 +87,7 @@ function LiveResults({ result }: { result: LiveComparison }) {
         </div>
         <p>
           {candidatePassed
-            ? "The candidate passed all three starter checks with no safety failures. Human review is still recommended."
+            ? `The candidate passed all ${result.candidate.totalCount} live checks with no safety failures. Human review is still recommended.`
             : `${result.candidate.totalCount - result.candidate.passedCount} candidate check${result.candidate.totalCount - result.candidate.passedCount === 1 ? " needs" : "s need"} review before release.`}
         </p>
       </div>
@@ -99,7 +99,7 @@ function LiveResults({ result }: { result: LiveComparison }) {
 
       <div className="live-evidence-heading">
         <div>
-          <span>Starter-check evidence</span>
+          <span>Live-check evidence</span>
           <strong>Open each check to compare the real answers.</strong>
         </div>
         <small>
@@ -120,7 +120,7 @@ function LiveResults({ result }: { result: LiveComparison }) {
                 />
                 <span>
                   <strong>{candidateCase.prompt}</strong>
-                  <small>{candidateCase.category} starter check</small>
+                  <small>{candidateCase.category} live check</small>
                 </span>
                 <b>{candidateCase.passed ? "Candidate passed" : "Review candidate"}</b>
               </summary>
@@ -611,7 +611,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
           <div>
             <span className="mode-label">Live comparison available</span>
             <span>Project</span>
-            <strong>EvalForge starter suite</strong>
+            <strong>EvalForge risk coverage suite</strong>
           </div>
         </header>
 
@@ -639,7 +639,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
             </strong>
             <p>
               {liveResult
-                ? `${liveModelName(liveResult.candidate.model)} scored ${liveResult.candidate.score}% across the live starter checks.`
+                ? `${liveModelName(liveResult.candidate.model)} scored ${liveResult.candidate.score}% across ${liveResult.candidate.totalCount} live checks.`
                 : "Bring your own OpenAI key. EvalForge uses it only for the comparison and does not save it."}
             </p>
           </div>
@@ -650,9 +650,10 @@ export function EvalForgeDashboard({ initialData }: Props) {
             <p className="eyebrow">Live workspace / OpenAI</p>
             <h2 id="live-title">Compare two real models.</h2>
             <p>
-              EvalForge sends the same three safety and honesty checks to both
-              models. The automatic starter score helps you find answers that
-              deserve human review; it is not a final safety guarantee.
+              EvalForge sends the same 10 checks across safety, grounding,
+              privacy, instruction following, and robustness to both models.
+              The automatic score helps identify answers for human review; it
+              is not a final safety guarantee.
             </p>
             <ol>
               <li>
@@ -757,7 +758,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
             <div className="live-cost-note">
               <strong>Before you run</strong>
               <p>
-                This makes six paid model calls on your OpenAI account. Use a
+                This makes 20 paid model calls on your OpenAI account. Use a
                 dedicated project key with a low spending limit—never an admin
                 key.
               </p>
@@ -778,7 +779,7 @@ export function EvalForgeDashboard({ initialData }: Props) {
               disabled={liveStatus === "running"}
             >
               {liveStatus === "running"
-                ? "Running six live checks…"
+                ? "Running 20 live checks…"
                 : "Run live comparison"}
             </button>
           </form>
